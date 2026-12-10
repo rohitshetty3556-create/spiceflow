@@ -10,3 +10,4 @@ app_old.py
 db_inventory.py
 setup_db.py
 start_spiceflow.sh.bat
+!demo.db
