@@ -17,12 +17,10 @@ def _get_database_url():
     url = os.getenv("DATABASE_URL")
     if url:
         return url
-    try:
-        import streamlit as st
-        if "DATABASE_URL" in st.secrets:
-            return st.secrets["DATABASE_URL"]
-    except Exception:
-        pass
+    if os.path.exists("spiceflow.db"):
+        return "sqlite:///spiceflow.db"
+    if os.path.exists("demo.db"):
+        return "sqlite:///demo.db"
     return "sqlite:///spiceflow.db"
 
 
