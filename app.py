@@ -311,7 +311,7 @@ def render_inward():
         names = list(name_to_id.keys())
         lines = st.data_editor(
             pd.DataFrame([{"Item": names[0], "Qty (kg)": 0.0, "Purchase rate (₹/kg)": 0.0, "Moisture": ""}]),
-            num_rows="dynamic", hide_index=True, use_container_width=True,
+            num_rows="dynamic", hide_index=True, width="stretch",
             key=f"inw_lines_{counter}",
             column_config={
                 "Item": st.column_config.SelectboxColumn("Item", options=names, required=True),
@@ -325,7 +325,7 @@ def render_inward():
         preview_lines["Purchase amount (₹)"] = (preview_lines["Qty (kg)"].fillna(0) * preview_lines["Purchase rate (₹/kg)"].fillna(0)).round(2)
         st.caption("Purchase amount is calculated automatically from quantity × purchase rate.")
         st.dataframe(preview_lines[["Item", "Qty (kg)", "Purchase rate (₹/kg)", "Purchase amount (₹)"]],
-                     use_container_width=True, hide_index=True)
+                     width="stretch", hide_index=True)
 
         if st.button("Save inward", type="primary", key="inw_save"):
             valid = lines.dropna(subset=["Item"])
@@ -378,7 +378,7 @@ def render_inward():
     if rows.empty:
         st.caption("No inward entries yet.")
     else:
-        st.dataframe(rows, use_container_width=True, hide_index=True)
+        st.dataframe(rows, width="stretch", hide_index=True)
 
 
 # ---------------------------------------------------------
@@ -402,7 +402,7 @@ def render_raw_view(item):
         st.dataframe(pd.DataFrame([{
             "Lot": lot, "Balance (kg)": float(b), "Cost per kg (₹)": round(float(costs.get(lot, 0)), 2),
             "Value (₹)": round(float(b * costs.get(lot, Decimal("0"))), 2),
-        } for lot, b in bals]), use_container_width=True, hide_index=True)
+        } for lot, b in bals]), width="stretch", hide_index=True)
     else:
         st.info("No stock. Record it in Raw Material Inward.")
     if used_in:
@@ -472,11 +472,11 @@ def render_grinding(product):
             })
 
     st.markdown("**Raw material needed (from BOM)**")
-    st.dataframe(pd.DataFrame(summary), use_container_width=True, hide_index=True)
+    st.dataframe(pd.DataFrame(summary), width="stretch", hide_index=True)
 
     st.markdown("**Deduction plan: which lots will be used (oldest first)**")
     if plan_rows:
-        st.dataframe(pd.DataFrame(plan_rows), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(plan_rows), width="stretch", hide_index=True)
     else:
         st.caption("Enter the input weight to see the plan.")
 
@@ -550,7 +550,7 @@ def render_packing(semi):
     pouch_by_name = {p.name: p for p in pouches}
     lines = st.data_editor(
         pd.DataFrame([{"Pouch": pouches[0].name, "Count": 0}]),
-        num_rows="dynamic", hide_index=True, use_container_width=True,
+        num_rows="dynamic", hide_index=True, width="stretch",
         key=f"pk_lines_{semi.id}_{semi_lot}",
         column_config={
             "Pouch": st.column_config.SelectboxColumn("Pouch", options=list(pouch_by_name.keys()), required=True),
@@ -667,7 +667,7 @@ def render_finished_stage():
             "Batch (lot)": lot, "Balance (pcs)": float(b),
             "Cost per pouch (₹)": round(float(costs.get(lot, 0)), 2),
             "Value (₹)": round(float(b * costs.get(lot, Decimal("0"))), 2),
-        } for lot, b in bals]), use_container_width=True, hide_index=True)
+        } for lot, b in bals]), width="stretch", hide_index=True)
     else:
         st.info("No stock of this pouch. Pack a batch first.")
 
@@ -703,7 +703,7 @@ def render_production_history():
                 "Input cost (₹)": round(input_cost, 2),
                 "Cost per kg (₹)": round(out_cost / out_kg, 2) if out_kg else 0,
             })
-        st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
     else:
         st.caption("No grinding batches yet.")
 
@@ -727,7 +727,7 @@ def render_production_history():
             packs["Pouch cost (₹)"] = costs
         else:
             packs["Pouch cost (₹)"] = 0.0
-        st.dataframe(packs, use_container_width=True, hide_index=True)
+        st.dataframe(packs, width="stretch", hide_index=True)
 
 
 def render_production():
@@ -833,7 +833,7 @@ def render_expenses_form():
     if exp_df.empty:
         st.caption("No expenses yet.")
     else:
-        st.dataframe(exp_df, use_container_width=True, hide_index=True)
+        st.dataframe(exp_df, width="stretch", hide_index=True)
         st.metric("Total expenses", f"₹{exp_df['Amount (₹)'].sum():,.2f}")
 
 
@@ -852,7 +852,7 @@ def render_dispatch():
     if disp.empty:
         st.caption("No dispatches yet.")
     else:
-        st.dataframe(disp, use_container_width=True, hide_index=True)
+        st.dataframe(disp, width="stretch", hide_index=True)
 
 
 def render_expenses():
@@ -875,7 +875,7 @@ def render_expenses():
         c1.download_button("Download expenses CSV", exp_df.to_csv(index=False).encode("utf-8-sig"),
                            "expenses.csv", "text/csv")
         c2.caption("Use Masters & Records → Edit expenses to correct an entry.")
-        st.dataframe(exp_df, use_container_width=True, hide_index=True)
+        st.dataframe(exp_df, width="stretch", hide_index=True)
 
 
 # ---------------------------------------------------------
@@ -909,7 +909,7 @@ def render_ledger():
     m2.metric("Sales value (₹)", f"₹{amt_of(view, 'SALES_DISPATCH', 'Sale (₹)'):,.2f}")
     m3.metric("Dispatch cost (₹)", f"₹{amt_of(view, 'SALES_DISPATCH'):,.2f}")
 
-    st.dataframe(view, use_container_width=True, hide_index=True)
+    st.dataframe(view, width="stretch", hide_index=True)
     st.download_button("Download ledger CSV", view.to_csv(index=False).encode("utf-8-sig"),
                        "stock_ledger.csv", "text/csv")
 
@@ -993,7 +993,7 @@ def render_dashboard():
     if stock_df.empty:
         st.info("No items yet.")
     else:
-        st.dataframe(stock_df, use_container_width=True, hide_index=True)
+        st.dataframe(stock_df, width="stretch", hide_index=True)
 
     st.divider()
     st.markdown("**All records in period**")
@@ -1008,10 +1008,10 @@ def render_dashboard():
         if not inw.empty:
             inw["Date & Time"] = pd.to_datetime(inw["Date & Time"])
             inw = inw[(inw["Date & Time"].dt.date >= start) & (inw["Date & Time"].dt.date <= end)]
-        st.dataframe(inw, use_container_width=True, hide_index=True)
+        st.dataframe(inw, width="stretch", hide_index=True)
 
     with st.expander("Grinding batches"):
-        st.dataframe(runs, use_container_width=True, hide_index=True)
+        st.dataframe(runs, width="stretch", hide_index=True)
 
     with st.expander("Packing"):
         packs = load_table(
@@ -1023,7 +1023,7 @@ def render_dashboard():
         if not packs.empty:
             packs["Date & Time"] = pd.to_datetime(packs["Date & Time"])
             packs = packs[(packs["Date & Time"].dt.date >= start) & (packs["Date & Time"].dt.date <= end)]
-        st.dataframe(packs, use_container_width=True, hide_index=True)
+        st.dataframe(packs, width="stretch", hide_index=True)
 
     with st.expander("Sales dispatch"):
         disp = load_table(
@@ -1035,13 +1035,13 @@ def render_dashboard():
         if not disp.empty:
             disp["Date & Time"] = pd.to_datetime(disp["Date & Time"])
             disp = disp[(disp["Date & Time"].dt.date >= start) & (disp["Date & Time"].dt.date <= end)]
-        st.dataframe(disp, use_container_width=True, hide_index=True)
+        st.dataframe(disp, width="stretch", hide_index=True)
 
     with st.expander("Operating expenses"):
-        st.dataframe(exp_df, use_container_width=True, hide_index=True)
+        st.dataframe(exp_df, width="stretch", hide_index=True)
 
     with st.expander("Full stock ledger"):
-        st.dataframe(in_period(ledger, start, end), use_container_width=True, hide_index=True)
+        st.dataframe(in_period(ledger, start, end), width="stretch", hide_index=True)
 
 
 # ---------------------------------------------------------
@@ -1130,7 +1130,7 @@ def render_items_master():
         "Active": i.active,
     } for i in all_items])
     if not items_df.empty:
-        st.dataframe(items_df, use_container_width=True, hide_index=True)
+        st.dataframe(items_df, width="stretch", hide_index=True)
 
 
 def render_bom():
@@ -1152,7 +1152,7 @@ def render_bom():
         start_rows = [{"Ingredient": raws[0].name, "Percent": 100.0}]
 
     edited = st.data_editor(
-        pd.DataFrame(start_rows), num_rows="dynamic", hide_index=True, use_container_width=True,
+        pd.DataFrame(start_rows), num_rows="dynamic", hide_index=True, width="stretch",
         key=f"bom_{prod.id}",
         column_config={
             "Ingredient": st.column_config.SelectboxColumn("Ingredient", options=[r.name for r in raws],
@@ -1231,7 +1231,7 @@ def render_edit_inward():
     st.dataframe(pd.DataFrame([{
         "Item": i.name, "Qty (kg)": fnum(l.qty_kg), "Amount (₹)": fnum(l.amount),
         "Moisture": l.moisture, "Voided": l.voided,
-    } for l, i in lines]), use_container_width=True, hide_index=True)
+    } for l, i in lines]), width="stretch", hide_index=True)
 
     live = [(l.id, i.name, fnum(l.qty_kg)) for l, i in lines if not l.voided]
     if live:
@@ -1392,7 +1392,7 @@ def render_users():
             st.rerun()
         st.dataframe(pd.DataFrame([{
             "Username": u.username, "Full name": u.full_name, "Role": u.role, "Active": u.active
-        } for u in users]), use_container_width=True, hide_index=True)
+        } for u in users]), width="stretch", hide_index=True)
     st.caption("User passwords are stored as salted PBKDF2 hashes. Access is controlled by role.")
 
 
@@ -1405,7 +1405,7 @@ def render_audit_history():
         return
     data = [{"Date & Time": r.created_at, "User": r.username, "Action": r.action, "Details": r.details}
             for r in rows]
-    st.dataframe(pd.DataFrame(data), use_container_width=True, hide_index=True)
+    st.dataframe(pd.DataFrame(data), width="stretch", hide_index=True)
 
 def render_edit():
     st.caption("Stock is never edited in place. Mistakes are fixed by voiding, which reverses the stock "
@@ -1450,11 +1450,11 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
     if os.path.exists(LOGO_PATH):
-        st.image(LOGO_PATH, use_container_width=True)
+        st.image(LOGO_PATH, width="stretch")
     st.markdown('<div class="sf-tagline">STOCK &amp; PRODUCTION</div>', unsafe_allow_html=True)
     st.divider()
     st.caption(f"Signed in: **{st.session_state.get('sf_user')}** · {current_role}")
-    if st.button("Sign out", use_container_width=True):
+    if st.button("Sign out", width="stretch"):
         st.session_state.pop("sf_user", None)
         st.session_state.pop("sf_role", None)
         st.rerun()
