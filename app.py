@@ -29,15 +29,6 @@ st.markdown("""
   div.stButton > button[kind="primary"], button[kind="primaryFormSubmit"] { border-radius: 9px; font-weight: 600; }
   div[data-testid="stForm"] { border: 1px solid rgba(128,128,128,.18); border-radius: 12px; padding: 1rem; }
   h1 { letter-spacing: -.03em; }
-
-  @media (max-width: 768px) {
-    .block-container { padding: 0.75rem 0.85rem 2.25rem 0.85rem !important; }
-    [data-testid="stMetric"] { padding: 10px 12px !important; }
-    [data-testid="stMetricValue"] { font-size: 1.25rem !important; }
-    div.stButton > button, button[kind="primaryFormSubmit"] { min-height: 44px; }
-    [data-baseweb="input"] > div, [data-baseweb="select"] > div { min-height: 44px; }
-    h1 { font-size: 1.65rem !important; }
-  }
 </style>
 """, unsafe_allow_html=True)
 
@@ -91,21 +82,6 @@ def show_banner():
         st.success(st.session_state.pop("banner"))
 
 
-def compact_toggle(key):
-    return st.toggle("Compact mobile table view", value=True, key=key)
-
-
-def show_table(df, compact_cols, key, empty_msg="No records yet."):
-    if df is None or df.empty:
-        st.caption(empty_msg)
-        return
-    if compact_toggle(key):
-        cols = [c for c in compact_cols if c in df.columns]
-        st.dataframe(df[cols], use_container_width=True, hide_index=True)
-    else:
-        st.dataframe(df, use_container_width=True, hide_index=True)
-
-
 def next_no(session, model, prefix):
     count = session.scalar(select(func.count(model.id))) or 0
     return f"{prefix}-{datetime.now():%Y%m%d}-{count + 1:04d}"
@@ -137,9 +113,6 @@ LOGIN_CSS = """
     max-width: 440px; margin: 40px auto; background: #ffffff;
     padding: 32px 36px; border-radius: 14px;
     box-shadow: 0 10px 30px rgba(15, 23, 42, 0.10);
-}
-@media (max-width: 768px) {
-    .st-key-login_card { margin: 16px auto; padding: 22px 18px; }
 }
 .st-key-login_card [data-testid="stImage"] { display: flex; justify-content: center; }
 .sf-login-title { text-align: center; font-size: 1.7rem; font-weight: 700; color: #0f172a; margin-top: 6px; }
@@ -314,7 +287,7 @@ def in_period(df, start, end):
 
 
 # ---------------------------------------------------------
-# PAGE 1: RAW MATERIAL INWARD (Mobile-First Line Builder)
+# PAGE 1: RAW MATERIAL INWARD
 # ---------------------------------------------------------
 def render_inward():
     cat = st.selectbox("Category", CATEGORIES, key="inw_cat")
@@ -322,73 +295,41 @@ def render_inward():
     if not items:
         st.info(f"No items under {cat}. Add them in Masters & Records > Item master.")
     else:
+        counter = st.session_state.get("inw_counter", 0)
         with SessionLocal() as s:
             preview = next_no(s, InwardHeader, "INW")
         st.caption(f"Inward No: **{preview}**")
 
-        c1, c2 = st.columns(2)
+        c1, c2, c3, c4 = st.columns(4)
         vendor = c1.text_input("Vendor name *", key="inw_vendor")
         invoice = c2.text_input("Invoice No", key="inw_invoice")
-        c3, c4 = st.columns(2)
         inward_date = c3.date_input("Date", value=date.today(), key="inw_date")
-        inward_time = c4.time_input(
-            "Time", value=datetime.now().time().replace(second=0, microsecond=0), key="inw_time"
-        )
+        inward_time = c4.time_input("Time", value=datetime.now().time().replace(second=0, microsecond=0),
+                                    key="inw_time")
 
         name_to_id = {i.name: i.id for i in items}
         names = list(name_to_id.keys())
-        st.session_state.setdefault("inw_draft", [])
+        lines = st.data_editor(
+            pd.DataFrame([{"Item": names[0], "Qty (kg)": 0.0, "Purchase rate (₹/kg)": 0.0, "Moisture": ""}]),
+            num_rows="dynamic", hide_index=True, use_container_width=True,
+            key=f"inw_lines_{counter}",
+            column_config={
+                "Item": st.column_config.SelectboxColumn("Item", options=names, required=True),
+                "Qty (kg)": st.column_config.NumberColumn("Qty (kg)", min_value=0.0, format="%.3f"),
+                "Purchase rate (₹/kg)": st.column_config.NumberColumn("Purchase rate (₹/kg)", min_value=0.0, format="%.2f"),
+                "Moisture": st.column_config.TextColumn("Moisture"),
+            },
+        )
 
-        st.markdown("**Add item line**")
-        item_pick = st.selectbox("Item", names, key="inw_item_pick")
-        q1, q2, q3 = st.columns(3)
-        qty_in = q1.number_input("Qty (kg)", min_value=0.0, step=0.5, format="%.3f", key="inw_qty_in")
-        rate_in = q2.number_input("Rate (₹/kg)", min_value=0.0, step=1.0, format="%.2f", key="inw_rate_in")
-        moist_in = q3.text_input("Moisture", key="inw_moist_in")
+        preview_lines = lines.copy()
+        preview_lines["Purchase amount (₹)"] = (preview_lines["Qty (kg)"].fillna(0) * preview_lines["Purchase rate (₹/kg)"].fillna(0)).round(2)
+        st.caption("Purchase amount is calculated automatically from quantity × purchase rate.")
+        st.dataframe(preview_lines[["Item", "Qty (kg)", "Purchase rate (₹/kg)", "Purchase amount (₹)"]],
+                     use_container_width=True, hide_index=True)
 
-        a1, a2 = st.columns(2)
-        if a1.button("Add item line", use_container_width=True, key="inw_add_line"):
-            if qty_in <= 0:
-                st.error("Enter a quantity above zero.")
-            else:
-                st.session_state["inw_draft"].append({
-                    "Item": item_pick,
-                    "Qty (kg)": float(qty_in),
-                    "Purchase rate (₹/kg)": float(rate_in),
-                    "Moisture": moist_in.strip(),
-                })
-                st.rerun()
-
-        if st.session_state["inw_draft"] and a2.button("Clear lines", use_container_width=True, key="inw_clear_lines"):
-            st.session_state["inw_draft"] = []
-            st.rerun()
-
-        draft_df = pd.DataFrame(st.session_state["inw_draft"])
-        if not draft_df.empty:
-            draft_df["Purchase amount (₹)"] = (
-                draft_df["Qty (kg)"] * draft_df["Purchase rate (₹/kg)"]
-            ).round(2)
-            st.caption("Queued items (purchase amount calculated automatically):")
-            st.dataframe(
-                draft_df[["Item", "Qty (kg)", "Purchase rate (₹/kg)", "Purchase amount (₹)"]],
-                use_container_width=True, hide_index=True
-            )
-            rm_idx = st.selectbox(
-                "Remove a line (optional)",
-                options=[None] + list(range(len(draft_df))),
-                format_func=lambda idx: "— Keep all lines —" if idx is None else (
-                    f"Remove #{idx + 1}: {draft_df.iloc[idx]['Item']} ({draft_df.iloc[idx]['Qty (kg)']} kg)"
-                ),
-                key="inw_rm_idx",
-            )
-            if rm_idx is not None and st.button("Remove selected line", use_container_width=True, key="inw_rm_btn"):
-                st.session_state["inw_draft"].pop(rm_idx)
-                st.rerun()
-
-            st.metric("Total inward amount", f"₹{draft_df['Purchase amount (₹)'].sum():,.2f}")
-
-        if st.button("Save inward", type="primary", use_container_width=True, key="inw_save"):
-            valid = draft_df[draft_df["Qty (kg)"].apply(lambda v: to_dec(v) > 0)] if not draft_df.empty else draft_df
+        if st.button("Save inward", type="primary", key="inw_save"):
+            valid = lines.dropna(subset=["Item"])
+            valid = valid[valid["Qty (kg)"].apply(lambda v: to_dec(v) > 0)]
             if not vendor.strip():
                 st.error("Vendor name is required.")
             elif valid.empty:
@@ -399,35 +340,29 @@ def render_inward():
                 try:
                     with SessionLocal.begin() as s:
                         inward_no = next_no(s, InwardHeader, "INW")
-                        s.add(InwardHeader(
-                            inward_no=inward_no, category=cat, vendor_name=vendor.strip(),
-                            inward_datetime=when, invoice_no=invoice.strip()
-                        ))
+                        s.add(InwardHeader(inward_no=inward_no, category=cat, vendor_name=vendor.strip(),
+                                           inward_datetime=when, invoice_no=invoice.strip()))
                         s.flush()
                         for _, row in valid.iterrows():
                             item_id = name_to_id[row["Item"]]
                             qty = to_dec(row["Qty (kg)"])
                             purchase_rate = to_dec(row["Purchase rate (₹/kg)"])
                             amount = (qty * purchase_rate).quantize(Decimal("0.01"))
-                            moisture = str(row.get("Moisture") or "")
-                            s.add(InwardLine(
-                                inward_no=inward_no, item_id=item_id, qty_kg=qty,
-                                amount=amount, moisture=moisture
-                            ))
+                            moisture = "" if pd.isna(row["Moisture"]) else str(row["Moisture"])
+                            s.add(InwardLine(inward_no=inward_no, item_id=item_id, qty_kg=qty,
+                                             amount=amount, moisture=moisture))
                             s.flush()
-                            record_movement(
-                                s, item_id, "RM_INWARD", inward_no, qty_in=qty,
-                                unit_cost=amount / qty, reference=invoice.strip(),
-                                notes=f"Vendor: {vendor.strip()}. Moisture: {moisture}",
-                                entry_date=when
-                            )
+                            record_movement(s, item_id, "RM_INWARD", inward_no, qty_in=qty,
+                                            unit_cost=amount / qty, reference=invoice.strip(),
+                                            notes=f"Vendor: {vendor.strip()}. Moisture: {moisture}",
+                                            entry_date=when)
                         add_audit(s, "INWARD", f"{inward_no} ({cat}) from {vendor.strip()}")
                     ok = True
                 except Exception as e:
                     st.error(str(e))
                 if ok:
-                    st.session_state["inw_draft"] = []
                     flash(f"Inward {inward_no} saved and stock updated.")
+                    st.session_state["inw_counter"] = counter + 1
                     st.rerun()
 
     st.divider()
@@ -439,9 +374,11 @@ def render_inward():
         .join(InwardLine, InwardLine.inward_no == InwardHeader.inward_no)
         .join(Item, Item.id == InwardLine.item_id)
         .order_by(InwardHeader.id.desc(), InwardLine.id).limit(300),
-        INWARD_COLS
-    )
-    show_table(rows, ["Inward No", "Item", "Qty (kg)", "Amount (₹)"], "inw_hist_compact", "No inward entries yet.")
+        INWARD_COLS)
+    if rows.empty:
+        st.caption("No inward entries yet.")
+    else:
+        st.dataframe(rows, use_container_width=True, hide_index=True)
 
 
 # ---------------------------------------------------------
@@ -462,13 +399,12 @@ def render_raw_view(item):
         (b for _, b in bals), Decimal("1"))) if bals else Decimal("0")
     m2.metric("Average cost (₹/kg)", f"₹{float(avg):,.2f}")
     if bals:
-        lot_df = pd.DataFrame([{
+        st.dataframe(pd.DataFrame([{
             "Lot": lot, "Balance (kg)": float(b), "Cost per kg (₹)": round(float(costs.get(lot, 0)), 2),
             "Value (₹)": round(float(b * costs.get(lot, Decimal("0"))), 2),
-        } for lot, b in bals])
-        show_table(lot_df, ["Lot", "Balance (kg)", "Value (₹)"], f"raw_lots_{item.id}")
+        } for lot, b in bals]), use_container_width=True, hide_index=True)
     else:
-        st.info("No stock. Record it in Material Inward.")
+        st.info("No stock. Record it in Raw Material Inward.")
     if used_in:
         st.caption("Used in: " + ", ".join(f"{n} ({fnum(p):g}%)" for n, p in used_in))
 
@@ -536,23 +472,19 @@ def render_grinding(product):
             })
 
     st.markdown("**Raw material needed (from BOM)**")
-    show_table(
-        pd.DataFrame(summary),
-        ["Ingredient", "Required (kg)", "In stock (kg)", "Status"],
-        f"gr_bom_{product.id}",
-    )
+    st.dataframe(pd.DataFrame(summary), use_container_width=True, hide_index=True)
 
-    with st.expander("Deduction plan: lots to be used (oldest first)", expanded=False):
-        if plan_rows:
-            st.dataframe(pd.DataFrame(plan_rows), use_container_width=True, hide_index=True)
-        else:
-            st.caption("Enter the input weight to see the plan.")
+    st.markdown("**Deduction plan: which lots will be used (oldest first)**")
+    if plan_rows:
+        st.dataframe(pd.DataFrame(plan_rows), use_container_width=True, hide_index=True)
+    else:
+        st.caption("Enter the input weight to see the plan.")
 
     m1, m2 = st.columns(2)
     m1.metric("Input cost (₹)", f"₹{est_cost:,.2f}")
     m2.metric("Cost per kg of output (₹)", f"₹{(est_cost / output_kg if output_kg else 0):,.2f}")
 
-    if st.button("Post grinding batch", type="primary", use_container_width=True, key="gr_post"):
+    if st.button("Post grinding batch", type="primary", key="gr_post"):
         problem = None
         if input_kg <= 0 or output_kg <= 0:
             problem = "Enter input and output weights."
@@ -592,7 +524,7 @@ def render_grinding(product):
 
 
 # ---------------------------------------------------------
-# PRODUCTION: PACKING (Mobile-Friendly Line Builder)
+# PRODUCTION: PACKING (used on the Raw Material page and the Semi-Finished page)
 # ---------------------------------------------------------
 def render_packing(semi):
     with SessionLocal() as s:
@@ -616,51 +548,34 @@ def render_packing(semi):
     lot_cost_kg = costs.get(semi_lot, Decimal("0"))
 
     pouch_by_name = {p.name: p for p in pouches}
-    draft_key = f"pk_draft_{semi.id}_{semi_lot}"
-    st.session_state.setdefault(draft_key, [])
-
-    p1, p2 = st.columns([2, 1])
-    pouch_pick = p1.selectbox("Pouch", list(pouch_by_name.keys()), key=f"pk_pouch_{semi.id}")
-    count_in = p2.number_input("Count", min_value=0, step=1, key=f"pk_cnt_{semi.id}")
-
-    b1, b2 = st.columns(2)
-    if b1.button("Add pouch line", use_container_width=True, key=f"pk_add_{semi.id}"):
-        if int(count_in) <= 0:
-            st.error("Enter a pouch count above zero.")
-        else:
-            st.session_state[draft_key].append({"Pouch": pouch_pick, "Count": int(count_in)})
-            st.rerun()
-    if st.session_state[draft_key] and b2.button("Clear lines", use_container_width=True, key=f"pk_clr_{semi.id}"):
-        st.session_state[draft_key] = []
-        st.rerun()
-
-    valid = pd.DataFrame(st.session_state[draft_key])
-    if not valid.empty:
-        valid = valid.groupby("Pouch", as_index=False)["Count"].sum()
-        valid["Powder (kg)"] = [
-            round(float(Decimal(int(r["Count"])) * to_dec(pouch_by_name[r["Pouch"]].pack_kg)), 3)
-            for _, r in valid.iterrows()
-        ]
-        st.dataframe(valid, use_container_width=True, hide_index=True)
-
+    lines = st.data_editor(
+        pd.DataFrame([{"Pouch": pouches[0].name, "Count": 0}]),
+        num_rows="dynamic", hide_index=True, use_container_width=True,
+        key=f"pk_lines_{semi.id}_{semi_lot}",
+        column_config={
+            "Pouch": st.column_config.SelectboxColumn("Pouch", options=list(pouch_by_name.keys()), required=True),
+            "Count": st.column_config.NumberColumn("Count", min_value=0, step=1),
+        },
+    )
+    valid = lines.dropna(subset=["Pouch"])
+    valid = valid[valid["Count"].apply(lambda v: to_dec(v) > 0)]
     kg_used = Decimal("0")
-    if not valid.empty:
-        for _, r in valid.iterrows():
-            kg_used += Decimal(int(to_dec(r["Count"]))) * to_dec(pouch_by_name[r["Pouch"]].pack_kg)
+    for _, r in valid.iterrows():
+        kg_used += Decimal(int(to_dec(r["Count"]))) * to_dec(pouch_by_name[r["Pouch"]].pack_kg)
     kg_used = kg_used.quantize(Decimal("0.001"))
     cost_used = (kg_used * lot_cost_kg).quantize(Decimal("0.01"))
 
-    m1, m2 = st.columns(2)
+    m1, m2, m3 = st.columns(3)
     m1.metric("Powder to use (kg)", f"{float(kg_used):,.3f}")
-    m2.metric("Available in batch (kg)", f"{float(lot_bal):,.3f}")
-    st.metric("Powder cost moving to pouches (₹)", f"₹{float(cost_used):,.2f}")
+    m2.metric("Available in this batch (kg)", f"{float(lot_bal):,.3f}")
+    m3.metric("Powder cost moving to pouches (₹)", f"₹{float(cost_used):,.2f}")
     st.caption(f"Deducted from lot **{semi_lot}** at ₹{float(lot_cost_kg):,.2f} per kg.")
     if kg_used > lot_bal:
         st.error("Not enough powder in this batch.")
 
-    if st.button("Post packing", type="primary", use_container_width=True, key=f"pk_post_{semi.id}"):
+    if st.button("Post packing", type="primary", key=f"pk_post_{semi.id}"):
         if valid.empty:
-            st.error("Add at least one pouch line.")
+            st.error("Enter at least one pouch count.")
         elif kg_used > lot_bal:
             st.error("Not enough powder in this batch.")
         else:
@@ -689,13 +604,12 @@ def render_packing(semi):
             except Exception as e:
                 st.error(str(e))
             if ok:
-                st.session_state[draft_key] = []
                 flash(f"Packing {pack_no} posted. {float(kg_used):,.3f} kg packed.")
                 st.rerun()
 
 
 # ---------------------------------------------------------
-# PRODUCTION STAGE 1: RAW MATERIAL
+# PRODUCTION STAGE 1: RAW MATERIAL (raw view + grinding + packing, one page)
 # ---------------------------------------------------------
 def render_raw_stage():
     raws = [i for i in get_items() if i.category in RAW_CATEGORIES]
@@ -749,12 +663,11 @@ def render_finished_stage():
     total = float(sum((b for _, b in bals), Decimal("0")))
     st.metric("Pouches in stock (pcs)", f"{total:,.0f}")
     if bals:
-        fg_df = pd.DataFrame([{
+        st.dataframe(pd.DataFrame([{
             "Batch (lot)": lot, "Balance (pcs)": float(b),
             "Cost per pouch (₹)": round(float(costs.get(lot, 0)), 2),
             "Value (₹)": round(float(b * costs.get(lot, Decimal("0"))), 2),
-        } for lot, b in bals])
-        show_table(fg_df, ["Batch (lot)", "Balance (pcs)", "Value (₹)"], f"fg_lots_{item.id}")
+        } for lot, b in bals]), use_container_width=True, hide_index=True)
     else:
         st.info("No stock of this pouch. Pack a batch first.")
 
@@ -790,12 +703,7 @@ def render_production_history():
                 "Input cost (₹)": round(input_cost, 2),
                 "Cost per kg (₹)": round(out_cost / out_kg, 2) if out_kg else 0,
             })
-        show_table(
-            pd.DataFrame(rows),
-            ["Batch No", "Product", "Output (kg)", "Wastage %"],
-            "pr_hist_grind_compact",
-            "No grinding batches yet.",
-        )
+        st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
     else:
         st.caption("No grinding batches yet.")
 
@@ -819,12 +727,7 @@ def render_production_history():
             packs["Pouch cost (₹)"] = costs
         else:
             packs["Pouch cost (₹)"] = 0.0
-        show_table(
-            packs,
-            ["Pack No", "Pouch", "Count", "Powder (kg)"],
-            "pr_hist_pack_compact",
-            "No packing yet.",
-        )
+        st.dataframe(packs, use_container_width=True, hide_index=True)
 
 
 def render_production():
@@ -861,8 +764,8 @@ def render_dispatch_form():
     lot_no, lot_bal = lot_map[lot_pick]
     unit_cost = costs.get(lot_no, Decimal("0"))
 
-    disp_date = st.date_input("Date", value=date.today(), key="ds_date")
-    c2, c3 = st.columns(2)
+    c1, c2, c3 = st.columns(3)
+    disp_date = c1.date_input("Date", value=date.today(), key="ds_date")
     qty = c2.number_input("Qty (pcs)", min_value=0, step=1, key="ds_qty")
     rate = c3.number_input("Sale rate per pouch (₹)", min_value=0.0, step=1.0, format="%.2f", key="ds_rate")
     c4, c5 = st.columns(2)
@@ -877,7 +780,7 @@ def render_dispatch_form():
     st.caption(f"Cost per pouch from batch {lot_no}: ₹{float(unit_cost):,.2f}. "
                f"Available: {float(lot_bal):,.0f} pcs.")
 
-    if st.button("Record dispatch", type="primary", use_container_width=True, key="ds_save"):
+    if st.button("Record dispatch", type="primary", key="ds_save"):
         if int(qty) <= 0:
             st.error("Enter a quantity above zero.")
         elif int(qty) > float(lot_bal):
@@ -912,7 +815,7 @@ def render_expenses_form():
         exp_cat = e2.selectbox("Category", EXPENSE_CATEGORIES)
         desc = st.text_input("Description")
         amt = st.number_input("Amount (₹)", min_value=0.0, step=10.0, format="%.2f")
-        save_exp = st.form_submit_button("Save expense", use_container_width=True)
+        save_exp = st.form_submit_button("Save expense")
     if save_exp:
         if amt <= 0:
             st.error("Amount must be greater than zero.")
@@ -923,6 +826,15 @@ def render_expenses_form():
                 add_audit(s, "EXPENSE", f"{exp_cat}: {desc.strip()} ₹{amt}")
             flash(f"Expense saved: {exp_cat} ₹{amt:,.2f}.")
             st.rerun()
+
+    exp_df = load_table(select(Expense.expense_date, Expense.category, Expense.description, Expense.amount)
+                        .order_by(Expense.expense_date.desc()),
+                        ["Date", "Category", "Description", "Amount (₹)"])
+    if exp_df.empty:
+        st.caption("No expenses yet.")
+    else:
+        st.dataframe(exp_df, use_container_width=True, hide_index=True)
+        st.metric("Total expenses", f"₹{exp_df['Amount (₹)'].sum():,.2f}")
 
 
 def render_dispatch():
@@ -937,12 +849,10 @@ def render_dispatch():
         .join(Item, Item.id == SalesDispatch.item_id)
         .order_by(SalesDispatch.id.desc()).limit(300),
         DISPATCH_COLS)
-    show_table(
-        disp,
-        ["Dispatch No", "Pouch", "Qty (pcs)", "Amount (₹)"],
-        "ds_hist_compact",
-        "No dispatches yet.",
-    )
+    if disp.empty:
+        st.caption("No dispatches yet.")
+    else:
+        st.dataframe(disp, use_container_width=True, hide_index=True)
 
 
 def render_expenses():
@@ -963,9 +873,9 @@ def render_expenses():
         st.metric("Expenses recorded (latest 500 entries)", f"₹{total:,.2f}")
         c1, c2 = st.columns(2)
         c1.download_button("Download expenses CSV", exp_df.to_csv(index=False).encode("utf-8-sig"),
-                           "expenses.csv", "text/csv", use_container_width=True)
+                           "expenses.csv", "text/csv")
         c2.caption("Use Masters & Records → Edit expenses to correct an entry.")
-        show_table(exp_df, ["Date", "Category", "Amount (₹)"], "exp_hist_compact")
+        st.dataframe(exp_df, use_container_width=True, hide_index=True)
 
 
 # ---------------------------------------------------------
@@ -994,14 +904,14 @@ def render_ledger():
     if item_pick != "All":
         view = view[view["Item"] == item_pick]
 
-    m1, m2 = st.columns(2)
+    m1, m2, m3 = st.columns(3)
     m1.metric("Inward value (₹)", f"₹{amt_of(view, 'RM_INWARD'):,.2f}")
     m2.metric("Sales value (₹)", f"₹{amt_of(view, 'SALES_DISPATCH', 'Sale (₹)'):,.2f}")
-    st.metric("Dispatch cost (₹)", f"₹{amt_of(view, 'SALES_DISPATCH'):,.2f}")
+    m3.metric("Dispatch cost (₹)", f"₹{amt_of(view, 'SALES_DISPATCH'):,.2f}")
 
-    show_table(view, ["Date", "Type", "Item", "Qty In", "Qty Out", "Amount (₹)"], "lg_table_compact")
+    st.dataframe(view, use_container_width=True, hide_index=True)
     st.download_button("Download ledger CSV", view.to_csv(index=False).encode("utf-8-sig"),
-                       "stock_ledger.csv", "text/csv", use_container_width=True)
+                       "stock_ledger.csv", "text/csv")
 
 
 # ---------------------------------------------------------
@@ -1065,36 +975,25 @@ def render_dashboard():
     wastage_total = float(runs["Wastage (kg)"].sum()) if not runs.empty else 0.0
 
     stock_value = float(stock_df["Closing value (₹)"].sum()) if not stock_df.empty else 0.0
-
-    r1a, r1b = st.columns(2)
-    r1a.metric("Raw material in stock (kg)", f"{raw_kg:,.1f}")
-    r1b.metric("Current stock value", f"₹{stock_value:,.2f}")
-
-    r2a, r2b = st.columns(2)
-    r2a.metric("Wastage in period (kg)", f"{wastage_total:,.1f}")
-    r2b.metric("Batches in period", len(runs))
-
-    r3a, r3b = st.columns(2)
-    r3a.metric("Raw material bought (net)", f"₹{inward_value:,.2f}")
-    r3b.metric("Raw material used in grinding", f"₹{grinding_cost:,.2f}")
-
-    r4a, r4b = st.columns(2)
-    r4a.metric("Other expenses", f"₹{expense_total:,.2f}")
-    r4b.metric("Sales value", f"₹{sales_value:,.2f}")
-
-    st.metric("Cost of dispatched stock", f"₹{cogs:,.2f}")
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Raw material in stock (kg)", f"{raw_kg:,.1f}")
+    m2.metric("Current stock value", f"₹{stock_value:,.2f}")
+    m3.metric("Wastage in period (kg)", f"{wastage_total:,.1f}")
+    m4.metric("Batches in period", len(runs))
+    m4, m5, m6 = st.columns(3)
+    m4.metric("Raw material bought (net)", f"₹{inward_value:,.2f}")
+    m5.metric("Raw material used in grinding", f"₹{grinding_cost:,.2f}")
+    m6.metric("Other expenses", f"₹{expense_total:,.2f}")
+    m7, m8 = st.columns(2)
+    m7.metric("Sales value", f"₹{sales_value:,.2f}")
+    m8.metric("Cost of dispatched stock", f"₹{cogs:,.2f}")
 
     st.divider()
     st.markdown("**Stock flow: opening to closing**")
     if stock_df.empty:
         st.info("No items yet.")
     else:
-        show_table(
-            stock_df,
-            ["Item", "Opening", "Inward", "Closing", "Status"],
-            "db_stock_compact",
-            "No items yet.",
-        )
+        st.dataframe(stock_df, use_container_width=True, hide_index=True)
 
     st.divider()
     st.markdown("**All records in period**")
@@ -1168,7 +1067,7 @@ def render_items_master():
         reorder = e.number_input("Reorder level", min_value=0.0, step=1.0, format="%.3f")
         pack = f.number_input("Pack size (kg per pouch)", min_value=0.0, step=0.05, format="%.3f")
         parent = st.selectbox("Parent semi-finished (for pouches)", parent_opts, format_func=pname)
-        save_new = st.form_submit_button("Save item", use_container_width=True)
+        save_new = st.form_submit_button("Save item")
 
     if save_new:
         if not code.strip() or not name.strip():
@@ -1207,7 +1106,7 @@ def render_items_master():
                                     step=0.05, format="%.3f")
             eact = e5.checkbox("Active", value=bool(target.active))
             eparent = st.selectbox("Parent semi-finished", parent_opts, index=cur_parent, format_func=pname)
-            save_edit = st.form_submit_button("Update item", use_container_width=True)
+            save_edit = st.form_submit_button("Update item")
         if save_edit:
             if not ename.strip():
                 st.error("Name cannot be empty.")
@@ -1267,7 +1166,7 @@ def render_bom():
     total = round(float(rows["Percent"].apply(to_dec).sum()), 3) if not rows.empty else 0.0
     st.caption(f"Total: **{total}%** (must be exactly 100%)")
 
-    if st.button("Save BOM", type="primary", use_container_width=True, key="bom_save"):
+    if st.button("Save BOM", type="primary", key="bom_save"):
         name_to_raw = {r.name: r.id for r in raws}
         if abs(total - 100) > 0.001:
             st.error("BOM percentages must add up to 100%.")
@@ -1304,7 +1203,7 @@ def render_edit_inward():
         inv = st.text_input("Invoice No", value=h.invoice_no or "")
         d = st.date_input("Date", value=h.inward_datetime.date())
         t = st.time_input("Time", value=h.inward_datetime.time())
-        save_h = st.form_submit_button("Update header", use_container_width=True)
+        save_h = st.form_submit_button("Update header")
     if save_h:
         if not v.strip():
             st.error("Vendor name is required.")
@@ -1314,6 +1213,7 @@ def render_edit_inward():
                 obj.vendor_name = v.strip()
                 obj.invoice_no = inv.strip()
                 obj.inward_datetime = datetime.combine(d, t)
+                # Inward stock movements use the inward number as their lot identifier.
                 s.execute(update(StockMovement).where(
                     StockMovement.lot_no == obj.inward_no,
                     StockMovement.movement_type == "RM_INWARD"
@@ -1338,7 +1238,7 @@ def render_edit_inward():
         st.caption("To correct a quantity: void the wrong line (stock is reversed), then enter a new inward.")
         pick_line = st.selectbox("Line to void", live, format_func=lambda x: f"{x[1]} — {x[2]} kg",
                                  key="ei_line")
-        if st.button("Void line and reverse stock", use_container_width=True, key="ei_void"):
+        if st.button("Void line and reverse stock", key="ei_void"):
             ok = False
             try:
                 with SessionLocal.begin() as s:
@@ -1377,7 +1277,7 @@ def render_edit_dispatch():
         sref = st.text_input("Sale order / delivery note", value=d.sale_ref or "")
         new_rate = st.number_input("Sale rate per pouch (₹)", min_value=0.0, value=fnum(d.rate),
                                    step=1.0, format="%.2f")
-        save_d = st.form_submit_button("Update dispatch", use_container_width=True)
+        save_d = st.form_submit_button("Update dispatch")
     if save_d:
         with SessionLocal.begin() as s:
             obj = s.get(SalesDispatch, d.id)
@@ -1395,7 +1295,7 @@ def render_edit_dispatch():
 
     if d.voided:
         st.info("This dispatch is already voided.")
-    elif st.button("Void dispatch and return stock", use_container_width=True, key="ed_void"):
+    elif st.button("Void dispatch and return stock", key="ed_void"):
         ok = False
         try:
             with SessionLocal.begin() as s:
@@ -1435,7 +1335,7 @@ def render_edit_expenses():
         ec = d2.selectbox("Category", EXPENSE_CATEGORIES, index=cat_i)
         edesc = st.text_input("Description", value=target_exp.description or "")
         eamt = st.number_input("Amount (₹)", min_value=0.0, value=fnum(target_exp.amount), step=10.0, format="%.2f")
-        save_e = st.form_submit_button("Update expense", use_container_width=True)
+        save_e = st.form_submit_button("Update expense")
     if save_e:
         with SessionLocal.begin() as s:
             obj = s.get(Expense, target_exp.id)
@@ -1457,7 +1357,7 @@ def render_users():
         u3, u4 = st.columns(2)
         role = u3.selectbox("Role", ROLES)
         pw = u4.text_input("Password *", type="password")
-        make_user = st.form_submit_button("Create user", use_container_width=True)
+        make_user = st.form_submit_button("Create user")
     if make_user:
         if not username.strip() or len(pw) < 10:
             st.error("Username is required and password must be at least 10 characters.")
@@ -1483,7 +1383,7 @@ def render_users():
         st.markdown("**Enable or disable a user**")
         pick_user = st.selectbox("User", users, format_func=lambda u: f"{u.username} ({u.role})", key="user_pick")
         new_status = st.checkbox("Active", value=bool(pick_user.active), key="user_active")
-        if st.button("Update user status", use_container_width=True, key="user_save"):
+        if st.button("Update user status", key="user_save"):
             with SessionLocal.begin() as s:
                 obj = s.get(AppUser, pick_user.id)
                 obj.active = new_status
@@ -1496,6 +1396,7 @@ def render_users():
     st.caption("User passwords are stored as salted PBKDF2 hashes. Access is controlled by role.")
 
 
+
 def render_audit_history():
     with SessionLocal() as s:
         rows = s.execute(select(AuditLog).order_by(AuditLog.id.desc()).limit(500)).scalars().all()
@@ -1506,22 +1407,25 @@ def render_audit_history():
             for r in rows]
     st.dataframe(pd.DataFrame(data), use_container_width=True, hide_index=True)
 
-
 def render_edit():
     st.caption("Stock is never edited in place. Mistakes are fixed by voiding, which reverses the stock "
                "and keeps the history.")
-    sections = {
-        "Item master": render_items_master,
-        "BOM": render_bom,
-        "Edit inward": render_edit_inward,
-        "Edit dispatch": render_edit_dispatch,
-        "Edit expenses": render_edit_expenses,
-        "Users": render_users,
-        "Audit history": render_audit_history,
-    }
-    section = st.selectbox("Section", list(sections.keys()), key="mr_section")
-    st.divider()
-    sections[section]()
+    tab_items, tab_bom, tab_in, tab_disp, tab_exp, tab_users, tab_audit = st.tabs(
+        ["Item master", "BOM", "Edit inward", "Edit dispatch", "Edit expenses", "Users", "Audit history"])
+    with tab_items:
+        render_items_master()
+    with tab_bom:
+        render_bom()
+    with tab_in:
+        render_edit_inward()
+    with tab_disp:
+        render_edit_dispatch()
+    with tab_exp:
+        render_edit_expenses()
+    with tab_users:
+        render_users()
+    with tab_audit:
+        render_audit_history()
 
 
 # ---------------------------------------------------------
