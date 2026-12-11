@@ -22,13 +22,31 @@ st.set_page_config(page_title="Stock & Production", page_icon="📦", layout="wi
 
 st.markdown("""
 <style>
-  .block-container { padding-top: 1.5rem; padding-bottom: 2.5rem; max-width: 1500px; }
+  :root { color-scheme: light dark; }
+  .block-container { padding: 1.1rem 1.25rem 2.5rem; max-width: 1500px; }
   [data-testid="stSidebar"] { border-right: 1px solid rgba(128,128,128,.18); }
-  [data-testid="stMetric"] { background: var(--secondary-background-color); padding: 14px 16px; border-radius: 12px; }
-  div[data-testid="stDataFrame"] { border: 1px solid rgba(128,128,128,.18); border-radius: 10px; overflow: hidden; }
-  div.stButton > button[kind="primary"], button[kind="primaryFormSubmit"] { border-radius: 9px; font-weight: 600; }
+  [data-testid="stMetric"] { background: var(--secondary-background-color); padding: 14px 16px; border-radius: 12px; min-width: 0; }
+  div[data-testid="stDataFrame"], div[data-testid="stDataEditor"] { border: 1px solid rgba(128,128,128,.18); border-radius: 10px; overflow-x: auto; }
+  div.stButton > button, button[kind="primaryFormSubmit"] { min-height: 44px; border-radius: 10px; font-weight: 600; }
   div[data-testid="stForm"] { border: 1px solid rgba(128,128,128,.18); border-radius: 12px; padding: 1rem; }
   h1 { letter-spacing: -.03em; }
+  [data-testid="stRadio"] [role="radiogroup"] { gap: .35rem; }
+  [data-testid="stRadio"] label { border-radius: 9px; }
+  @media (max-width: 800px) {
+    .block-container { padding: .65rem .75rem 1.5rem; }
+    [data-testid="stSidebar"] { display: none; }
+    [data-testid="stHorizontalBlock"] { flex-wrap: wrap; gap: .55rem; }
+    [data-testid="column"] { min-width: min(100%, 150px) !important; flex: 1 1 150px !important; }
+    [data-testid="stMetric"] { padding: 11px 12px; }
+    [data-testid="stMetricValue"] { font-size: 1.35rem; }
+    [data-testid="stRadio"] [role="radiogroup"] { flex-wrap: wrap; gap: .35rem; }
+    [data-testid="stRadio"] label { padding: .35rem .55rem; }
+    div[data-testid="stForm"] { padding: .75rem; }
+    h1 { font-size: 1.65rem !important; }
+    h2 { font-size: 1.35rem !important; }
+    h3 { font-size: 1.15rem !important; }
+    div[data-testid="stDataFrame"], div[data-testid="stDataEditor"] { max-width: 100%; }
+  }
 </style>
 """, unsafe_allow_html=True)
 
@@ -1454,12 +1472,16 @@ with st.sidebar:
     st.markdown('<div class="sf-tagline">STOCK &amp; PRODUCTION</div>', unsafe_allow_html=True)
     st.divider()
     st.caption(f"Signed in: **{st.session_state.get('sf_user')}** · {current_role}")
-    if st.button("Sign out", width="stretch"):
-        st.session_state.pop("sf_user", None)
-        st.session_state.pop("sf_role", None)
-        st.rerun()
-    page = st.radio("Main menu", allowed_pages, label_visibility="collapsed")
 
+user_col, action_col = st.columns([4, 1])
+user_col.caption(f"Signed in: **{st.session_state.get('sf_user')}** · {current_role}")
+if action_col.button("Sign out", key="top_sign_out", width="stretch"):
+    st.session_state.pop("sf_user", None)
+    st.session_state.pop("sf_role", None)
+    st.rerun()
+
+page = st.radio("Main menu", allowed_pages, horizontal=True,
+                label_visibility="collapsed", key="main_page_navigation")
 st.title(page)
 st.caption("Stock & Production Management")
 show_banner()
