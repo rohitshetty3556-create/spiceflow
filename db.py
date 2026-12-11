@@ -20,7 +20,12 @@ def _get_database_url():
     if os.path.exists("spiceflow.db"):
         return "sqlite:///spiceflow.db"
     if os.path.exists("demo.db"):
-        return "sqlite:///demo.db"
+        import shutil
+        import tempfile
+        target = os.path.join(tempfile.gettempdir(), "spiceflow_demo.db")
+        if not os.path.exists(target):
+            shutil.copy2("demo.db", target)
+        return "sqlite:///" + target
     return "sqlite:///spiceflow.db"
 
 
